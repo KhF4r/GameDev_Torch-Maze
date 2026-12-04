@@ -42,7 +42,7 @@ impl Vec2 {
     }
         self.scale(1.0 / n)
     }
-
+    
     /// TUGAS 4 (Bab 3.3): Proyeksikan vektor `u` (`self`) secara ortogonal pada vektor `a`.
     pub fn project_onto(self, a: Vec2) -> Vec2 {
         let aa = a.dot(a);
@@ -70,7 +70,7 @@ pub fn trainer_can_see(trainer_pos: Vec2, trainer_dir: Vec2, player_pos: Vec2,
         if dist < 1e-6 { return true; }        // tepat di posisi Trainer
         let cos_theta = d.normalize().dot(trainer_dir.normalize());
         cos_theta >= (fov_degrees * 0.5 * PI / 180.0).cos()
-}
+} 
 
 // ==========================================
 // UJI UNIT (Jalankan cargo test)
