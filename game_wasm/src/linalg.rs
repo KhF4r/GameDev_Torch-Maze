@@ -41,13 +41,11 @@ impl Vec2 {
 
     /// TUGAS 4 (Bab 3.3): Proyeksikan vektor `u` (`self`) secara ortogonal pada vektor `a`.
     pub fn project_onto(self, a: Vec2) -> Vec2 {
-        // SEMENTARA: hitung dot langsung. Ganti ke a.dot(a) / self.dot(a) setelah dot Rasyad masuk.
-        let aa = a.x * a.x + a.y * a.y;
+        let aa = a.dot(a);
         if aa < 1e-12 {
             return Vec2::new(0.0, 0.0);
         }
-        let k = (self.x * a.x + self.y * a.y) / aa;
-        a.scale(k)
+        a.scale(self.dot(a) / aa)
     }
 
     /// TUGAS 5 (Bab 3.3): Hitung kecepatan luncur dengan mengurangi komponen yang sejajar dengan vektor normal dinding.

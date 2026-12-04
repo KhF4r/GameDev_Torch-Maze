@@ -10,6 +10,8 @@ const BTN_UP: u8 = 1 << 0;
 const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
+const WIND_X: f32 = -0.5;
+const WIND_Y: f32 = 0.0;
 
 // 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Angin, 4 = Pintu keluar
 const MAP: [[u8; 15]; 10] = [
@@ -105,7 +107,11 @@ impl GameEngine {
         } else {
             self.player_vel = input.normalize().scale(1.5);
         }
-
+        
+        if tile == 3 {
+            self.player_vel = self.player_vel.add(Vec2::new(WIND_X, WIND_Y));
+        }
+    
         let mut next = self.player_pos.add(self.player_vel);
         if self.hits_wall(next.x, self.player_pos.y) {
             self.player_vel = self.player_vel.slide_along_wall(Vec2::new(1.0, 0.0));
