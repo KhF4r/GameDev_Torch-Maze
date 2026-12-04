@@ -40,16 +40,19 @@ impl Vec2 {
     }
 
     /// TUGAS 4 (Bab 3.3): Proyeksikan vektor `u` (`self`) secara ortogonal pada vektor `a`.
-    /// Rumus `proj_a(u) = ((u . a) / (a . a)) * a`
-    /// Kembalikan `(0, 0)` jika `a . a` kurang dari `1e-12` untuk menghindari pembagian dengan nol.
-    pub fn project_onto(self, _a: Vec2) -> Vec2 {
-        todo!("Implementasikan proyeksi ortogonal")
+    pub fn project_onto(self, a: Vec2) -> Vec2 {
+        // SEMENTARA: hitung dot langsung. Ganti ke a.dot(a) / self.dot(a) setelah dot Rasyad masuk.
+        let aa = a.x * a.x + a.y * a.y;
+        if aa < 1e-12 {
+            return Vec2::new(0.0, 0.0);
+        }
+        let k = (self.x * a.x + self.y * a.y) / aa;
+        a.scale(k)
     }
 
     /// TUGAS 5 (Bab 3.3): Hitung kecepatan luncur dengan mengurangi komponen yang sejajar dengan vektor normal dinding.
-    /// Rumus `v_slide = v - proj_normal(v)`
-    pub fn slide_along_wall(self, _wall_normal: Vec2) -> Vec2 {
-        todo!("Implementasikan komponen ortogonal terhadap normal dinding")
+    pub fn slide_along_wall(self, wall_normal: Vec2) -> Vec2 {
+        self.sub(self.project_onto(wall_normal))
     }
 }
 
