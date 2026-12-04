@@ -31,12 +31,16 @@ impl Vec2 {
 
     /// TUGAS 2 (Bab 3.2): Hitung norma Euclidean (panjang vektor) `||v||`.
     pub fn norm(self) -> f32 {
-        todo!("Implementasikan sqrt(v . v)")
+        self.dot(self).sqrt()
     }
 
     /// TUGAS 3 (Bab 3.2): Normalisasi vektor (kembalikan `(0, 0)` jika normanya kurang dari `1e-6`).
     pub fn normalize(self) -> Vec2 {
-        todo!("Implementasikan v / ||v||")
+        let n = self.norm();
+        if n < 1e-6 {
+        return Vec2::new(0.0, 0.0);
+    }
+        self.scale(1.0 / n)
     }
 
     /// TUGAS 4 (Bab 3.3): Proyeksikan vektor `u` (`self`) secara ortogonal pada vektor `a`.
