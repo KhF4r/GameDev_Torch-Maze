@@ -13,6 +13,18 @@ const BTN_RIGHT: u8 = 1 << 3;
 const WIND_X: f32 = -0.5;
 const WIND_Y: f32 = 0.0;
 
+// [Rasyad] Titik awal Kroyte, fase permainan, dan parameter penjaga
+const START_X: f32 = 32.0;
+const START_Y: f32 = 112.0;
+const PHASE_INTERMISSION: u8 = 0;
+const PHASE_PLAYING: u8 = 1;
+const PHASE_WON: u8 = 2;
+const PHASE_LOST: u8 = 3;
+const GUARD_SPEED: f32 = 0.6; // nilai awal, boleh disetel
+// Titik patroli penjaga (piksel = kolom*16, baris*16). Ubah dua baris ini untuk memindahkan penjaga.
+const GUARD_A: (f32, f32) = (176.0, 80.0); // tile (11,5)
+const GUARD_B: (f32, f32) = (208.0, 80.0); // tile (13,5)
+
 // 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Angin, 4 = Pintu keluar
 const MAP: [[u8; 15]; 10] = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -22,7 +34,7 @@ const MAP: [[u8; 15]; 10] = [
     [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1],
     [1, 0, 0, 0, 1, 0, 3, 3, 1, 0, 0, 0, 0, 0, 1],
     [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1],
-    [1, 0, 0, 2, 2, 0, 1, 0, 3, 3, 1, 0, 0, 0, 1],
+    [1, 0, 0, 2, 2, 0, 1, 0, 3, 3, 0, 0, 0, 0, 1],
     [1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1],
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
@@ -44,6 +56,12 @@ pub struct GameEngine {
     trainer_dir: Vec2,
     spotted: bool,
     input_mask: u8,
+    // [Rasyad] patroli penjaga, fase, dan hitungan tertangkap
+    guard_a: Vec2,
+    guard_b: Vec2,
+    guard_to_b: bool,
+    phase: u8,
+    spotted_count: u32,
 }
 
 #[wasm_bindgen]
@@ -54,10 +72,15 @@ impl GameEngine {
             buffer: vec![0; WIDTH * HEIGHT * 4],
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
-            trainer_pos: Vec2::new(176.0, 96.0),
-            trainer_dir: Vec2::new(-1.0, 0.0),
+            trainer_pos: Vec2::new(GUARD_A.0, GUARD_A.1),
+            trainer_dir: Vec2::new(GUARD_B.0 - GUARD_A.0, GUARD_B.1 - GUARD_A.1).normalize(),
             spotted: false,
             input_mask: 0,
+            guard_a: Vec2::new(GUARD_A.0, GUARD_A.1),
+            guard_b: Vec2::new(GUARD_B.0, GUARD_B.1),
+            guard_to_b: true,
+            phase: PHASE_PLAYING, // P0: langsung main. P1: JS memanggil reset_round() -> intermission
+            spotted_count: 0,
         };
         engine.render();
         engine
@@ -84,6 +107,22 @@ impl GameEngine {
     }
 
     pub fn update(&mut self) {
+        // [Rasyad] Fase Won/Lost: semua berhenti
+        if self.phase == PHASE_WON || self.phase == PHASE_LOST {
+            self.spotted = false;
+            self.render();
+            return;
+        }
+        // [Rasyad] Penjaga berpatroli di intermission maupun saat bermain
+        self.update_guard();
+        // [Rasyad] Intermission: Kroyte diam, belum ada deteksi
+        if self.phase == PHASE_INTERMISSION {
+            self.player_vel = Vec2::new(0.0, 0.0);
+            self.spotted = false;
+            self.render();
+            return;
+        }
+
         let mut input = Vec2::new(0.0, 0.0);
         if self.input_mask & BTN_UP != 0 {
             input.y -= 1.0;
@@ -123,13 +162,25 @@ impl GameEngine {
         }
         self.player_pos = next;
 
+        // [Rasyad] Menyentuh pintu keluar (tile 4, helper milik Farras) -> menang
+        if self.on_exit_tile() {
+            self.phase = PHASE_WON;
+            self.spotted = false;
+            self.render();
+            return;
+        }
+
+        // [Rasyad] Terlihat = di jangkauan + di kerucut pandang + tidak terhalang dinding
         self.spotted = trainer_can_see(
             self.trainer_pos,
             self.trainer_dir,
             self.player_pos,
             72.0,
             60.0,
-        );
+        ) && self.line_clear(self.trainer_pos, self.player_pos);
+        if self.spotted {
+            self.on_caught();
+        }
         self.render();
     }
 
@@ -205,5 +256,77 @@ impl GameEngine {
     /// true kalau pusat Kroyte berada di tile pintu keluar (4).
     fn on_exit_tile(&self) -> bool {
         self.tile_at(self.player_pos.x + 8.0, self.player_pos.y + 8.0) == 4
+    }
+}
+
+// ===================== [Rasyad] Ekspor ke JavaScript =====================
+#[wasm_bindgen]
+impl GameEngine {
+    pub fn get_spotted_count(&self) -> u32 {
+        self.spotted_count
+    }
+
+    pub fn set_spotted_count(&mut self, n: u32) {
+        self.spotted_count = n;
+    }
+
+    /// 0 = Intermission, 1 = Playing, 2 = Won, 3 = Lost
+    pub fn get_phase(&self) -> u8 {
+        self.phase
+    }
+
+    pub fn set_phase(&mut self, p: u8) {
+        self.phase = p.min(PHASE_LOST);
+    }
+
+    /// Ronde baru: Kroyte ke start, penjaga ke p1, fase kembali ke intermission.
+    /// spotted_count TIDAK direset (total kumulatif).
+    pub fn reset_round(&mut self) {
+        self.player_pos = Vec2::new(START_X, START_Y);
+        self.player_vel = Vec2::new(0.0, 0.0);
+        self.trainer_pos = self.guard_a;
+        self.trainer_dir = self.guard_b.sub(self.guard_a).normalize();
+        self.guard_to_b = true;
+        self.spotted = false;
+        self.phase = PHASE_INTERMISSION;
+        self.render();
+    }
+}
+
+// ===================== [Rasyad] Fungsi pembantu (tidak diekspor) =====================
+impl GameEngine {
+    /// Opsi 2: patroli lurus p1 <-> p2. Arah hadap = vektor satuan arah gerak.
+    fn update_guard(&mut self) {
+        let target = if self.guard_to_b { self.guard_b } else { self.guard_a };
+        let d = target.sub(self.trainer_pos); // vektor selisih
+        if d.norm() < GUARD_SPEED {
+            self.trainer_pos = target;
+            self.guard_to_b = !self.guard_to_b; // sampai -> balik arah
+        } else {
+            let dir = d.normalize(); // vektor satuan arah gerak
+            self.trainer_dir = dir;
+            self.trainer_pos = self.trainer_pos.add(dir.scale(GUARD_SPEED));
+        }
+    }
+
+    /// true jika garis pandang a -> b tidak melewati tile dinding.
+    fn line_clear(&self, a: Vec2, b: Vec2) -> bool {
+        let d = b.sub(a);
+        let steps = (d.norm() / 4.0).ceil().max(1.0) as i32;
+        for i in 1..steps {
+            let t = i as f32 / steps as f32;
+            let p = a.add(d.scale(t));
+            if self.tile_at(p.x + 8.0, p.y + 8.0) == 1 {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Tertangkap: kembali ke start, hitung +1. Timer (di JS) tidak disentuh.
+    fn on_caught(&mut self) {
+        self.player_pos = Vec2::new(START_X, START_Y);
+        self.player_vel = Vec2::new(0.0, 0.0);
+        self.spotted_count += 1;
     }
 }
