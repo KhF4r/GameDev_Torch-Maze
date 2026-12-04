@@ -61,15 +61,15 @@ impl Vec2 {
 /// TUGAS 6 (Bab 3.2): Deteksi pemain dalam jangkauan dan sudut pandang Trainer.
 /// Kembalikan `true` jika jarak ke pemain tidak melebihi `range` dan sudut antara arah
 /// hadap Trainer dan arah ke pemain tidak melebihi `fov_degrees / 2`.
-pub fn trainer_can_see(
-    _trainer_pos: Vec2,
-    _trainer_dir: Vec2,
-    _player_pos: Vec2,
-    _range: f32,
-    _fov_degrees: f32,
-) -> bool {
-    let _ = PI; // Gunakan (fov_degrees * 0.5 * PI / 180.0).cos()
-    todo!("Implementasikan deteksi jarak (Norm) dan sudut pandang (Dot Product)")
+
+pub fn trainer_can_see(trainer_pos: Vec2, trainer_dir: Vec2, player_pos: Vec2,
+                       range: f32, fov_degrees: f32) -> bool {
+        let d = player_pos.sub(trainer_pos);   // vektor dari Trainer ke pemain
+        let dist = d.norm();
+        if dist > range { return false; }      // di luar jangkauan
+        if dist < 1e-6 { return true; }        // tepat di posisi Trainer
+        let cos_theta = d.normalize().dot(trainer_dir.normalize());
+        cos_theta >= (fov_degrees * 0.5 * PI / 180.0).cos()
 }
 
 // ==========================================
