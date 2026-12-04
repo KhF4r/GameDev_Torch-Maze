@@ -40,6 +40,7 @@
   <div class="topbar">
     <span id="status">Belum login</span>
     <div class="topbar-right">
+      <span id="spotted-hud"></span>
       <span id="save-msg"></span>
       <button id="btn-save" disabled>💾 Simpan ke SQLite</button>
     </div>
@@ -63,6 +64,7 @@
     const statusEl = document.getElementById('status');
     const hudEl = document.getElementById('hud');
     const saveMsgEl = document.getElementById('save-msg');
+    const spottedEl = document.getElementById('spotted-hud');
     const loginBtn = document.getElementById('btn-go');
     const saveBtn = document.getElementById('btn-save');
     const unameInput = document.getElementById('uname');
@@ -139,6 +141,7 @@
 
         const wasm = await wasmMod.default();
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
+        engine.set_spotted_count(Number(data.spotted_count) || 0);
         const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
@@ -190,6 +193,7 @@
           body: JSON.stringify({
             pos_x: engine.get_pos_x(),
             pos_y: engine.get_pos_y(),
+            spotted_count: engine.get_spotted_count(),
           }),
         });
         if (resp.status === 401) {
@@ -224,6 +228,9 @@
         saveBtn.disabled = !engine;
       }
     });
+    setInterval(() => {
+      spottedEl.textContent = engine ? `Tertangkap: ${engine.get_spotted_count()}` : '';
+    }, 100);
   </script>
 </body>
 </html>
