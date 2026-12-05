@@ -191,6 +191,7 @@ impl GameEngine {
         let face_x = tx + 7 + (self.trainer_dir.x * 4.0) as i32;
         let face_y = ty + 7 + (self.trainer_dir.y * 4.0) as i32;
         self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
+         self.apply_darkness();
 
         if self.spotted {
             self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);

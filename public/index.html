@@ -142,6 +142,7 @@
         const wasm = await wasmMod.default();
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
         engine.set_spotted_count(Number(data.spotted_count) || 0);
+        engine.set_darkness(1.0);
         const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
@@ -228,6 +229,11 @@
         saveBtn.disabled = !engine;
       }
     });
+    
+    window.addEventListener('keydown', (e) => {
+      if (engine && e.code === 'KeyL' && !e.repeat) engine.toggle_debug_light();
+    });
+    
     setInterval(() => {
       spottedEl.textContent = engine ? `Tertangkap: ${engine.get_spotted_count()}` : '';
     }, 100);
