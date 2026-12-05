@@ -12,6 +12,7 @@ const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
 const WIND_X: f32 = -0.5;
 const WIND_Y: f32 = 0.0;
+const TORCH_RADIUS: f32 = 56.0;
 
 // [Rasyad] Titik awal Kroyte, fase permainan, dan parameter penjaga
 const START_X: f32 = 32.0;
@@ -62,6 +63,8 @@ pub struct GameEngine {
     guard_to_b: bool,
     phase: u8,
     spotted_count: u32,
+    darkness: f32,
+    debug_light: bool,
 }
 
 #[wasm_bindgen]
@@ -80,7 +83,9 @@ impl GameEngine {
             guard_b: Vec2::new(GUARD_B.0, GUARD_B.1),
             guard_to_b: true,
             phase: PHASE_PLAYING, // P0: langsung main. P1: JS memanggil reset_round() -> intermission
-            spotted_count: 0,
+            spotted_count: 0,            
+            darkness: 0.0,
+            debug_light: false,
         };
         engine.render();
         engine
@@ -236,6 +241,7 @@ impl GameEngine {
         let face_x = tx + 7 + (self.trainer_dir.x * 4.0) as i32;
         let face_y = ty + 7 + (self.trainer_dir.y * 4.0) as i32;
         self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
+         self.apply_darkness();
 
         if self.spotted {
             self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);
