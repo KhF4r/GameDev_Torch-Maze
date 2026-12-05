@@ -24,6 +24,11 @@
     #login-form input, #login-form button { width: 240px; padding: 9px; border-radius: 4px; border: none; font-family: monospace; }
     #login-error { color: #f7768e; font-size: 12px; max-width: 280px; text-align: center; min-height: 16px; }
     #save-msg { color: #9ece6a; font-size: 12px; }
+    /* [Rasyad] timer fase + layar hasil */
+    #timer { font-size: 13px; font-weight: bold; color: #e0af68; text-align: center; margin: 4px 0 0; min-height: 1.2em; }
+    #overlay { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(17,19,28,0.88); flex-direction: column; justify-content: center; align-items: center; gap: 12px; color: #c0caf5; font-family: monospace; }
+    #overlay h2 { margin: 0; font-size: 28px; }
+    #overlay button, #btn-skip { padding: 8px 16px; border-radius: 4px; border: none; background: #7aa2f7; color: #1a1b26; font-weight: bold; font-family: monospace; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -48,6 +53,8 @@
   <div class="screen">
     <canvas id="gba" width="240" height="160"></canvas>
     <p id="hud" style="font-size:12px;color:#a9b1d6;text-align:center;">Login untuk mulai bermain.</p>
+    <p id="timer"></p>
+    <button id="btn-skip" type="button" style="display:none;">Mulai sekarang</button>
   </div>
   <div class="controls">
     <div class="dpad">
@@ -55,6 +62,12 @@
       <button class="btn" data-bit="4" type="button">◀</button><div></div><button class="btn" data-bit="8" type="button">▶</button>
       <div></div><button class="btn" data-bit="2" type="button">▼</button><div></div>
     </div>
+  </div>
+
+  <div id="overlay">
+    <h2 id="overlay-title"></h2>
+    <p id="overlay-sub"></p>
+    <button id="btn-again" type="button">Main lagi</button>
   </div>
 
   <script type="module">
@@ -74,6 +87,49 @@
     let animId = null;
     let mask = 0;
 
+    // ===== [Rasyad] Fase, timer, layar hasil (timer pakai performance.now, bukan hitungan frame) =====
+    const INTERMISSION_MS = 30000;  // nilai awal, boleh disetel
+    const FADE_MS = 4000;
+    const PLAY_MS = 25000;
+    const timerEl = document.getElementById('timer');
+    const skipBtn = document.getElementById('btn-skip');
+    const overlayEl = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlaySub = document.getElementById('overlay-sub');
+    const againBtn = document.getElementById('btn-again');
+    let roundStart = 0;
+    let playStart = 0;
+    let resultShown = false;
+    let debugNoDark = false;        // tombol L: matikan gelap (untuk screenshot)
+
+    // fresh=false: dipakai saat login, posisi hasil Load dari SQLite dipertahankan
+    // fresh=true : dipakai tombol "Main lagi", Kroyte kembali ke titik awal
+    function startRound(fresh) {
+      if (fresh) engine.reset_round(); else engine.set_phase(0);
+      roundStart = performance.now();
+      resultShown = false;
+      overlayEl.style.display = 'none';
+      skipBtn.style.display = '';
+    }
+    function beginPlaying() {
+      engine.set_phase(1);
+      playStart = performance.now();
+      skipBtn.style.display = 'none';
+    }
+    function setDark(v) {           // set_darkness dibuat Farras (P2); aman jika belum ada
+      if (typeof engine.set_darkness === 'function') engine.set_darkness(debugNoDark ? 0 : v);
+    }
+    function showResult(won) {
+      resultShown = true;
+      timerEl.textContent = '';
+      setDark(0);
+      overlayTitle.textContent = won ? '🎉 KELUAR!' : '⏰ WAKTU HABIS';
+      overlaySub.textContent = `Tertangkap penjaga: ${engine.get_spotted_count()}x`;
+      overlayEl.style.display = 'flex';
+    }
+    skipBtn.addEventListener('click', () => { if (engine && engine.get_phase() === 0) beginPlaying(); });
+    againBtn.addEventListener('click', () => { if (engine) startRound(true); });
+
     const keys = {
       ArrowUp: 1, KeyW: 1,
       ArrowDown: 2, KeyS: 2,
@@ -83,6 +139,7 @@
 
     window.addEventListener('keydown', (e) => {
       if (!engine) return;
+      if (e.code === 'KeyL') debugNoDark = !debugNoDark;
       if (keys[e.code]) {
         e.preventDefault();
         mask |= keys[e.code];
@@ -143,6 +200,7 @@
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
         engine.set_spotted_count(Number(data.spotted_count) || 0);
         engine.set_darkness(1.0);
+        startRound(false);          // [Rasyad] mulai dari intermission, posisi Load dipertahankan
         const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
@@ -155,8 +213,25 @@
 
         function loop() {
           try {
+            // [Rasyad] Atur fase berdasarkan waktu nyata
+            const now = performance.now();
+            let phase = engine.get_phase();
+            if (phase === 0) {
+              const left = INTERMISSION_MS - (now - roundStart);
+              if (left <= 0) { beginPlaying(); phase = 1; }
+              else { timerEl.textContent = `Intermission: ${Math.ceil(left / 1000)} dtk — hafalkan peta`; setDark(0); }
+            }
+            if (phase === 1) {
+              const t = now - playStart;
+              setDark(Math.min(1, t / FADE_MS));
+              const left = PLAY_MS - t;
+              if (left <= 0) { engine.set_phase(3); phase = 3; }
+              else timerEl.textContent = `Sisa waktu: ${Math.ceil(left / 1000)} dtk`;
+            }
             engine.set_input(mask);
             engine.update();
+            phase = engine.get_phase();     // engine bisa mengubah ke Won sendiri
+            if ((phase === 2 || phase === 3) && !resultShown) showResult(phase === 2);
             const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
             ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
