@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Starter Kit - Vector Valley</title>
+  <title>Torch Maze</title>
+  <link rel="icon" href="logo.png" />
   <style>
     * { box-sizing: border-box; user-select: none; }
     input { user-select: text; }
@@ -24,6 +25,8 @@
     #login-form input, #login-form button { width: 240px; padding: 9px; border-radius: 4px; border: none; font-family: monospace; }
     #login-error { color: #f7768e; font-size: 12px; max-width: 280px; text-align: center; min-height: 16px; }
     #save-msg { color: #9ece6a; font-size: 12px; }
+    /* logo di layar login */
+    #logo { width: min(520px, 88vw); height: auto; margin-bottom: 6px; filter: drop-shadow(0 0 16px rgba(255, 170, 40, 0.35)); pointer-events: none; }
     /* [Rasyad] timer fase + layar hasil */
     #timer { font-size: 13px; font-weight: bold; color: #e0af68; text-align: center; margin: 4px 0 0; min-height: 1.2em; }
     #overlay { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(17,19,28,0.88); flex-direction: column; justify-content: center; align-items: center; gap: 12px; color: #c0caf5; font-family: monospace; }
@@ -33,7 +36,7 @@
 </head>
 <body>
   <div id="login-box">
-    <h3>Vector Valley (SQLite Starter)</h3>
+    <img id="logo" src="logo.png" alt="Torch Maze" />
     <form id="login-form">
       <input id="uname" placeholder="Nama pengguna / NIM" autocomplete="username" required />
       <input id="upass" type="password" placeholder="Kata sandi akun uji" autocomplete="current-password" required />

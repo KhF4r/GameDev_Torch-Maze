@@ -1,5 +1,8 @@
+mod assets_gen;
+mod gfx;
 mod linalg;
 
+use assets_gen::*;
 use linalg::{trainer_can_see, Vec2};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -65,6 +68,11 @@ pub struct GameEngine {
     spotted_count: u32,
     darkness: f32,
     debug_light: bool,
+    // [Rasyad] animasi sprite
+    tick: u32,          // penghitung frame, naik tiap update()
+    face_left: bool,    // terakhir bergerak ke kiri (untuk cermin sprite idle)
+    hurt_timer: u32,    // >0: sedang animasi hurt setelah tertangkap
+    lost_tick0: u32,    // tick saat fase LOST dimulai (animasi die)
 }
 
 #[wasm_bindgen]
@@ -86,6 +94,10 @@ impl GameEngine {
             spotted_count: 0,            
             darkness: 0.0,
             debug_light: false,
+            tick: 0,
+            face_left: false,
+            hurt_timer: 0,
+            lost_tick0: 0,
         };
         engine.render();
         engine
@@ -112,6 +124,10 @@ impl GameEngine {
     }
 
     pub fn update(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        if self.hurt_timer > 0 {
+            self.hurt_timer -= 1;
+        }
         // [Rasyad] Fase Won/Lost: semua berhenti
         if self.phase == PHASE_WON || self.phase == PHASE_LOST {
             self.spotted = false;
@@ -166,6 +182,12 @@ impl GameEngine {
             next.y = self.player_pos.y;
         }
         self.player_pos = next;
+
+        if self.player_vel.x < -0.1 {
+            self.face_left = true;
+        } else if self.player_vel.x > 0.1 {
+            self.face_left = false;
+        }
 
         // [Rasyad] Menyentuh pintu keluar (tile 4, helper milik Farras) -> menang
         if self.on_exit_tile() {
@@ -223,37 +245,95 @@ impl GameEngine {
     }
 
     fn render(&mut self) {
+        // Tanah: rumput / dinding batu dari tekstur; es, angin, pintu keluar sebagai overlay
         for ty in 0..10 {
             for tx in 0..15 {
-                let c = match MAP[ty][tx] {
-                    1 => [45, 90, 55, 255],
-                    2 => [165, 225, 250, 255],
-                    3 => [190, 210, 120, 255],   // angin
-                    4 => [250, 200, 60, 255],    // pintu keluar
-                    _ => [130, 200, 100, 255],
-                };
-                self.draw_rect(tx as i32 * 16, ty as i32 * 16, 16, 16, c);
+                let t = MAP[ty][tx];
+                let src = if t == 1 { WALL_BG } else { GRASS_BG };
+                gfx::copy_bg_tile(&mut self.buffer, WIDTH, src, tx, ty);
+                match t {
+                    2 => gfx::blend_tile(&mut self.buffer, WIDTH, 0, tx * 16, ty * 16), // es
+                    3 => gfx::blend_tile(&mut self.buffer, WIDTH, 1, tx * 16, ty * 16), // angin
+                    4 => gfx::blend_tile(&mut self.buffer, WIDTH, 2, tx * 16, ty * 16), // pintu keluar
+                    _ => {}
+                }
             }
         }
-        let (tx, ty) = (self.trainer_pos.x as i32, self.trainer_pos.y as i32);
-        self.draw_rect(tx + 2, ty + 2, 12, 12, [40, 80, 220, 255]);
-        // Indikator arah hadap Trainer
-        let face_x = tx + 7 + (self.trainer_dir.x * 4.0) as i32;
-        let face_y = ty + 7 + (self.trainer_dir.y * 4.0) as i32;
-        self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
-         self.apply_darkness();
+        // Penjaga (badut): animasi jalan mengikuti arah hadap trainer_dir
+        let (gx, gy) = (self.trainer_pos.x as i32 + 8, self.trainer_pos.y as i32 + 14);
+        let d = self.trainer_dir;
+        let ga = if d.x.abs() >= d.y.abs() {
+            if d.x >= 0.0 { G_WALK_RIGHT } else { G_WALK_LEFT }
+        } else if d.y >= 0.0 {
+            G_WALK_DOWN
+        } else {
+            G_WALK_UP
+        };
+        let gcell = ga.first + (self.tick / 10) as usize % ga.count;
+        gfx::blit_cell(&mut self.buffer, WIDTH, HEIGHT, gcell, gx, gy, false);
+
+        self.apply_darkness();
 
         if self.spotted {
-            self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);
-            self.draw_rect(tx + 6, ty - 2, 4, 2, [255, 50, 50, 255]);
+            self.draw_rect(gx - 2, gy - CLOWN_H - 11, 4, 8, [255, 50, 50, 255]);
+            self.draw_rect(gx - 2, gy - CLOWN_H - 1, 4, 2, [255, 50, 50, 255]);
         }
-        self.draw_rect(
-            self.player_pos.x as i32 + 2,
-            self.player_pos.y as i32 + 2,
-            12,
-            12,
-            [225, 55, 55, 255],
-        );
+        self.draw_player();
+    }
+
+    /// Kroyte: idle / run / hurt / die + efek gerak (debu) + api obor beranimasi.
+    fn draw_player(&mut self) {
+        let fx = self.player_pos.x as i32 + 8;
+        let fy = self.player_pos.y as i32 + 14;
+        let v = self.player_vel;
+        let moving = v.norm() > 0.2 && self.phase == PHASE_PLAYING;
+        let (cell, flip) = if self.phase == PHASE_LOST {
+            let i = (self.tick.wrapping_sub(self.lost_tick0) / 12) as usize;
+            (K_DIE.first + i.min(K_DIE.count - 1), false) // tahan di frame terakhir
+        } else if self.hurt_timer > 0 {
+            (K_HURT.first + (self.hurt_timer / 8) as usize % K_HURT.count, false)
+        } else if moving {
+            let a = if v.x.abs() >= v.y.abs() {
+                if v.x >= 0.0 { K_RUN_RIGHT } else { K_RUN_LEFT }
+            } else if v.y >= 0.0 {
+                K_RUN_DOWN
+            } else {
+                K_RUN_UP
+            };
+            (a.first + (self.tick / 5) as usize % a.count, false)
+        } else {
+            (K_IDLE.first + (self.tick / 12) as usize % K_IDLE.count, self.face_left)
+        };
+
+        // Efek gerak: debu di kaki, di belakang arah lari (hanya saat run)
+        if moving && self.hurt_timer == 0 {
+            let horizontal = v.x.abs() >= v.y.abs();
+            let n = if horizontal { FX_MOVE.count } else { 3 };
+            let fcell = FX_MOVE.first + (self.tick / 4) as usize % n;
+            let (ex, ey) = if horizontal {
+                (fx - (v.x.signum() * 7.0) as i32, fy)
+            } else {
+                (fx, fy - (v.y.signum() * 3.0) as i32)
+            };
+            gfx::blit_cell(&mut self.buffer, WIDTH, HEIGHT, fcell, ex, ey, v.x < 0.0 && horizontal);
+        }
+
+        gfx::blit_cell(&mut self.buffer, WIDTH, HEIGHT, cell, fx, fy, flip);
+
+        // Api obor: efek beranimasi di setiap frame (api statis pada gambar sudah dihapus)
+        if cell < KROYTE_FRAMES {
+            let ox = gfx::cell_origin_x(fx, flip);
+            let oy = fy - FOOT_Y;
+            for (j, &(ax, ay)) in KROYTE_ANCHORS[cell].iter().enumerate() {
+                if ax < -100 {
+                    continue;
+                }
+                let sx = if flip { ox + (CELL_W as i32 - 1 - ax as i32) } else { ox + ax as i32 };
+                let fcell = FX_FLAME.first + (self.tick / 3) as usize % FX_FLAME.count + j * 5;
+                let fcell = FX_FLAME.first + (fcell - FX_FLAME.first) % FX_FLAME.count;
+                gfx::blit_cell(&mut self.buffer, WIDTH, HEIGHT, fcell, sx, oy + ay as i32, false);
+            }
+        }
     }
 }
 
@@ -282,6 +362,9 @@ impl GameEngine {
     }
 
     pub fn set_phase(&mut self, p: u8) {
+        if p == PHASE_LOST && self.phase != PHASE_LOST {
+            self.lost_tick0 = self.tick; // mulai animasi die
+        }
         self.phase = p.min(PHASE_LOST);
     }
 
@@ -294,6 +377,8 @@ impl GameEngine {
         self.trainer_dir = self.guard_b.sub(self.guard_a).normalize();
         self.guard_to_b = true;
         self.spotted = false;
+        self.hurt_timer = 0;
+        self.face_left = false;
         self.phase = PHASE_INTERMISSION;
         self.render();
     }
@@ -334,6 +419,7 @@ impl GameEngine {
         self.player_pos = Vec2::new(START_X, START_Y);
         self.player_vel = Vec2::new(0.0, 0.0);
         self.spotted_count += 1;
+        self.hurt_timer = 40; // animasi hurt ~0,7 dtk
     }
 }
 
