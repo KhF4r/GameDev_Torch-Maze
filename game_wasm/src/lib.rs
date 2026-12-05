@@ -62,6 +62,8 @@ impl GameEngine {
             trainer_dir: Vec2::new(-1.0, 0.0),
             spotted: false,
             input_mask: 0,
+            darkness: 0.0,
+            debug_light: false,
         };
         engine.render();
         engine
