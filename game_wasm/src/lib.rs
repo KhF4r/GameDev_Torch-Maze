@@ -12,7 +12,7 @@ const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
 const WIND_X: f32 = -0.5;
 const WIND_Y: f32 = 0.0;
-const TORCH_RADIUS: f32 = 56.0;
+const TORCH_RADIUS: f32 = 35.0;
 
 // [Rasyad] Titik awal Kroyte, fase permainan, dan parameter penjaga
 const START_X: f32 = 32.0;
@@ -21,7 +21,7 @@ const PHASE_INTERMISSION: u8 = 0;
 const PHASE_PLAYING: u8 = 1;
 const PHASE_WON: u8 = 2;
 const PHASE_LOST: u8 = 3;
-const GUARD_SPEED: f32 = 0.6; // nilai awal, boleh disetel
+const GUARD_SPEED: f32 = 0.4; // nilai awal, boleh disetel
 // Titik patroli penjaga (piksel = kolom*16, baris*16). Ubah dua baris ini untuk memindahkan penjaga.
 const GUARD_A: (f32, f32) = (176.0, 80.0); // tile (11,5)
 const GUARD_B: (f32, f32) = (208.0, 80.0); // tile (13,5)
@@ -334,5 +334,44 @@ impl GameEngine {
         self.player_pos = Vec2::new(START_X, START_Y);
         self.player_vel = Vec2::new(0.0, 0.0);
         self.spotted_count += 1;
+    }
+}
+
+
+// ===================== [Farras] Efek obor (P2) =====================
+#[wasm_bindgen]
+impl GameEngine {
+    /// 0.0 = terang penuh ... 1.0 = gelap penuh (hanya radius obor yang terang).
+    pub fn set_darkness(&mut self, d: f32) {
+        self.darkness = d.clamp(0.0, 1.0);
+    }
+
+    /// Tombol debug (L): matikan/nyalakan gelap. Mengembalikan true jika gelap sedang dimatikan.
+    pub fn toggle_debug_light(&mut self) -> bool {
+        self.debug_light = !self.debug_light;
+        self.debug_light
+    }
+}
+
+impl GameEngine {
+    /// p = vektor dari pusat obor ke piksel; lit = 1 - |p| / R (dijepit 0..1);
+    /// faktor f = 1 - darkness * (1 - lit).
+    fn apply_darkness(&mut self) {
+        if self.debug_light || self.darkness <= 0.0 {
+            return;
+        }
+        let cx = self.player_pos.x + 8.0;
+        let cy = self.player_pos.y + 8.0;
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let p = Vec2::new(x as f32 - cx, y as f32 - cy);
+                let lit = (1.0 - p.norm() / TORCH_RADIUS).clamp(0.0, 1.0);
+                let f = 1.0 - self.darkness * (1.0 - lit);
+                let i = (y * WIDTH + x) * 4;
+                for k in 0..3 {
+                    self.buffer[i + k] = (self.buffer[i + k] as f32 * f) as u8;
+                }
+            }
+        }
     }
 }
