@@ -12,6 +12,7 @@ const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
 const WIND_X: f32 = -0.5;
 const WIND_Y: f32 = 0.0;
+const TORCH_RADIUS: f32 = 56.0;
 
 // 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Angin, 4 = Pintu keluar
 const MAP: [[u8; 15]; 10] = [
@@ -44,6 +45,9 @@ pub struct GameEngine {
     trainer_dir: Vec2,
     spotted: bool,
     input_mask: u8,
+    spotted_count: u32,
+    darkness: f32,
+    debug_light: bool,
 }
 
 #[wasm_bindgen]
