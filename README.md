@@ -8,7 +8,7 @@ Game labirin gelap berbasis **Rust + WebAssembly** (Vector Valley, Aljabar Linea
 
 | Muhammad Rasyad An Nazhif | 251524078 | 2C |
 
-| Farras | 251524073 | 2C |
+| Khalifah Muhammad Farras | 251524073 | 2C |
 
 ## Cara Bermain
 
